@@ -1,60 +1,94 @@
-# Realtime Multiplayer Server
+# Simple realtime multiplayer server
 
-Small FastAPI + Socket.IO server for generic realtime apps.
+Tiny FastAPI + Socket.IO server for realtime apps.
 
-## Run
+It gives you:
+
+- Users with usernames
+- Rooms
+- Join / leave
+- Broadcast messages
+- Shared state
+- Automatic cleanup
+
+## Get Started
+
+Install:
 
 ```bash
 pip install fastapi uvicorn python-socketio
+```
+
+Run:
+
+```bash
 python app.py
 ```
 
-Server runs on `http://localhost:8000`.
-
-## Client API
-
-Client emits:
-
-| Event | Purpose |
-|---|---|
-| `join_room` | Join room with username |
-| `leave_room` | Leave current room |
-| `broadcast` | Send event to everyone in room |
-| `update_state` | Update shared room state |
-| disconnect | Leave server / cleanup |
-
-Example:
-
-```js
-socket.emit("join_room", {
-  roomId: "room1",
-  username: "alice"
-});
-
-socket.emit("broadcast", {
-  event: "message",
-  data: { text: "hello" }
-});
-
-socket.emit("update_state", {
-  position: { x: 10, y: 20 }
-});
-
-socket.emit("leave_room");
-```
-
-## Server Events
-
-Server sends:
+Open:
 
 ```text
-room_joined
-player_joined
-player_left
-room_left
-message
-state_updated
-error
+http://localhost:8000
 ```
 
-Server tracks players and rooms in memory. No auth, database, or game-specific logic.
+## Backend
+
+Server keeps players and rooms in memory:
+
+```python
+# Send something to one player
+await send_to_player(sid, "hello", {"text": "Hi"})
+
+# Send something to everyone in room
+await broadcast_room("room1", "message", {"text": "Hello!"})
+
+# Change shared room state
+rooms["room1"]["state"]["score"] = 10
+```
+
+## Frontend
+
+Connect and use server with a few lines:
+
+```html
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+
+<script>
+  const socket = io();
+
+  // Join room
+  socket.emit("join_room", {
+    username: "Alice",
+    roomId: "room1",
+  });
+
+  // Send message to room
+  socket.emit("broadcast", {
+    event: "message",
+    data: { text: "Hello!" },
+  });
+
+  // Receive messages
+  socket.on("message", (data) => {
+    console.log(data.username, data.data.text);
+  });
+
+  // Update shared state
+  socket.emit("update_state", {
+    score: 10,
+  });
+
+  // Leave room
+  socket.emit("leave_room");
+</script>
+```
+
+## Flow
+
+```text
+connect → join_room → do stuff → leave_room → disconnect
+```
+
+Server handles rooms, players, broadcasting, state, and cleanup.
+
+Build chat, games, collaboration tools, lobbies, or anything realtime on top.
