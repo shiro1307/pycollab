@@ -1,94 +1,68 @@
-# Simple realtime multiplayer server
+# Realtime multiplayer server
 
-Tiny FastAPI + Socket.IO server for realtime apps.
+Tiny FastAPI + Socket.IO realtime layer. State stays in memory. Server restart clears it.
 
-It gives you:
-
-- Users with usernames
-- Rooms
-- Join / leave
-- Broadcast messages
-- Shared state
-- Automatic cleanup
-
-## Get Started
-
-Install:
+## Run
 
 ```bash
 pip install fastapi uvicorn python-socketio
-```
-
-Run:
-
-```bash
 python app.py
 ```
 
-Open:
+Open `http://localhost:8000`.
 
-```text
-http://localhost:8000
-```
-
-## Backend
-
-Server keeps players and rooms in memory:
+## Server helpers
 
 ```python
-# Send something to one player
-await send_to_player(sid, "hello", {"text": "Hi"})
+create_room("room1")              # optional; joins also create rooms
+delete_room("room1")              # only deletes empty room
 
-# Send something to everyone in room
-await broadcast_room("room1", "message", {"text": "Hello!"})
+get_room_players("room1")         # [{"username": "Alice", "connected": True}]
+get_room_state("room1")           # copy of shared state
+server_time()                      # Unix seconds
 
-# Change shared room state
-rooms["room1"]["state"]["score"] = 10
+await send_to_player(sid, "notification", {"text": "Hi"})
+await broadcast_room("room1", "message", {"text": "Hello"})
 ```
 
-## Frontend
+`players[sid]` has `username`, `room`, `connected`, `last_seen`. `rooms[room_id]` has `players` and `state`.
 
-Connect and use server with a few lines:
+All server event payload objects include server-authoritative `timestamp`.
 
-```html
-<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+## Client API
 
-<script>
-  const socket = io();
+```js
+const socket = io("http://localhost:8000");
 
-  // Join room
-  socket.emit("join_room", {
-    username: "Alice",
-    roomId: "room1",
-  });
-
-  // Send message to room
-  socket.emit("broadcast", {
-    event: "message",
-    data: { text: "Hello!" },
-  });
-
-  // Receive messages
-  socket.on("message", (data) => {
-    console.log(data.username, data.data.text);
-  });
-
-  // Update shared state
-  socket.emit("update_state", {
-    score: 10,
-  });
-
-  // Leave room
-  socket.emit("leave_room");
-</script>
+socket.emit("join_room", { username: "Alice", roomId: "room1" });
+socket.emit("broadcast", { event: "message", data: { text: "Hello" } });
+socket.emit("update_state", { score: 42, round: 3 });
+socket.emit("get_players");
+socket.emit("get_state");
+socket.emit("server_time");
+socket.emit("private_message", { username: "Bob", text: "Hey" });
+socket.emit("leave_room");
 ```
+
+Events received:
+
+- `room_joined`, `room_left`, `player_joined`, `player_left`
+- `player_connected`, `player_disconnected`
+- `room_players`: `{ roomId, players, timestamp }`
+- `state_snapshot`: `{ roomId, players, state, timestamp }`; sent after join and `get_state`
+- `state_updated`: full current room state
+- `private_message`: `{ username, text, timestamp }`; recipient only, resolved by username inside sender room
+- `server_time`: `{ time, timestamp }`
+- `error`: `{ code, message, timestamp }`
+
+Snapshots are source of truth for late joins and reconnects. Broadcast events are incremental updates.
+
+## Errors
+
+Server sends structured errors for missing username/room ID, actions outside room, bad broadcast/state input, and missing private-message recipient. Never send or trust Socket.IO `sid` from client.
 
 ## Flow
 
 ```text
-connect → join_room → do stuff → leave_room → disconnect
+connect -> join_room -> state_snapshot -> realtime events -> leave_room -> disconnect
 ```
-
-Server handles rooms, players, broadcasting, state, and cleanup.
-
-Build chat, games, collaboration tools, lobbies, or anything realtime on top.

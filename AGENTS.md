@@ -227,6 +227,5 @@ socket.on("player_action", (data) => {
 socket.emit("leave_room");
 ```
 
-Build application-specific features on top of these primitives rather than modifying the core server unnecessarily.
-
+Build application-specific features on top of these primitives rather than modifying the core server unnecessarily.d
 ```
