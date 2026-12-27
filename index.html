@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Realtime Multiplayer POC</title>
+    <title>Multiplayer Room</title>
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
     <style>
         body {
@@ -28,72 +28,39 @@
             margin-top: 15px;
             white-space: pre-wrap;
         }
-
-        .status {
-            font-weight: 600;
-        }
     </style>
 </head>
 
 <body>
-    <h1>Realtime Multiplayer POC</h1>
+    <h1>Multiplayer Room</h1>
 
     <div>
         <input id="username" placeholder="Username" value="Player">
         <input id="room" placeholder="Room" value="world1">
         <button id="join">Join Room</button>
         <button id="leave" disabled>Leave Room</button>
+        <button id="get-players" disabled>Get Players</button>
     </div>
-
-    <p>
-        Status:
-        <span id="status" class="status">Disconnected</span>
-    </p>
-
-    <hr>
 
     <div>
         <input id="message" placeholder="Message">
         <button id="send" disabled>Send</button>
     </div>
 
-    <div>
-        <input id="recipient" placeholder="Private-message username">
-        <input id="private-message" placeholder="Private message">
-        <button id="send-private" disabled>Send Private Message</button>
-    </div>
-
-    <div>
-        <button id="update" disabled>Update Shared State</button>
-        <button id="get-players" disabled>Get Players</button>
-        <button id="get-state" disabled>Get Snapshot</button>
-        <button id="get-time">Get Server Time</button>
-    </div>
-
+    <p>Status: <span id="status">Disconnected</span></p>
     <div id="log"></div>
 
     <script>
         const socket = io("http://localhost:8000");
-
         const username = document.getElementById("username");
         const room = document.getElementById("room");
         const message = document.getElementById("message");
-        const recipient = document.getElementById("recipient");
-        const privateMessage = document.getElementById("private-message");
-
         const joinButton = document.getElementById("join");
         const leaveButton = document.getElementById("leave");
-        const sendButton = document.getElementById("send");
-        const sendPrivateButton = document.getElementById("send-private");
-        const updateButton = document.getElementById("update");
         const getPlayersButton = document.getElementById("get-players");
-        const getStateButton = document.getElementById("get-state");
-        const getTimeButton = document.getElementById("get-time");
-
+        const sendButton = document.getElementById("send");
         const status = document.getElementById("status");
         const log = document.getElementById("log");
-
-        let joined = false;
 
         function write(text) {
             const line = document.createElement("div");
@@ -102,19 +69,13 @@
             log.scrollTop = log.scrollHeight;
         }
 
-        function setJoined(value) {
-            joined = value;
-
-            username.disabled = value;
-            room.disabled = value;
-
-            joinButton.disabled = value;
-            leaveButton.disabled = !value;
-            sendButton.disabled = !value;
-            sendPrivateButton.disabled = !value;
-            updateButton.disabled = !value;
-            getPlayersButton.disabled = !value;
-            getStateButton.disabled = !value;
+        function setJoined(joined) {
+            username.disabled = joined;
+            room.disabled = joined;
+            joinButton.disabled = joined;
+            leaveButton.disabled = !joined;
+            getPlayersButton.disabled = !joined;
+            sendButton.disabled = !joined;
         }
 
         socket.on("connect", () => {
@@ -133,107 +94,36 @@
             setJoined(true);
         });
 
-        socket.on("player_joined", (data) => {
-            write(`[server] ${data.username} joined`);
-        });
-
-        socket.on("player_left", (data) => {
-            write(`[server] ${data.username} left`);
-        });
-
-        socket.on("player_connected", (data) => {
-            write(`[presence] ${data.username} connected`);
-        });
-
-        socket.on("player_disconnected", (data) => {
-            write(`[presence] ${data.username} disconnected`);
-        });
-
+        socket.on("player_joined", (data) => write(`[server] ${data.username} joined`));
+        socket.on("player_left", (data) => write(`[server] ${data.username} left`));
         socket.on("room_left", (data) => {
             write(`[server] left ${data.roomId}`);
             setJoined(false);
         });
-
-        socket.on("message", (data) => {
-            write(`[${data.username}] ${data.data.text}`);
-        });
-
-        socket.on("state_updated", (data) => {
-            write(`[state] ${JSON.stringify(data.state)}`);
-        });
-
-        socket.on("state_snapshot", (data) => {
-            write(`[snapshot] ${JSON.stringify(data)}`);
-        });
-
-        socket.on("room_players", (data) => {
-            write(`[players] ${JSON.stringify(data.players)}`);
-        });
-
-        socket.on("private_message", (data) => {
-            write(`[private ${data.username}] ${data.text}`);
-        });
-
-        socket.on("server_time", (data) => {
-            write(`[server time] ${data.time}`);
-        });
-
-        socket.on("error", (data) => {
-            write(`[error] ${JSON.stringify(data)}`);
-        });
+        socket.on("message", (data) => write(`[${data.username}] ${data.text}`));
+        socket.on("room_players", (data) => write(`[players] ${data.players.join(", ")}`));
+        socket.on("error", (data) => write(`[error] ${data.message}`));
 
         joinButton.addEventListener("click", () => {
-            const name = username.value.trim() || "Player";
-            const roomId = room.value.trim() || "world1";
-
             socket.emit("join_room", {
-                username: name,
-                roomId: roomId
+                username: username.value,
+                roomId: room.value
             });
         });
 
-        leaveButton.addEventListener("click", () => {
-            socket.emit("leave_room");
-        });
-
-        sendButton.addEventListener("click", () => {
-            const text = message.value.trim();
-
-            if (!text) return;
-
-            socket.emit("broadcast", {
-                event: "message",
-                data: {
-                    text: text
-                }
-            });
-
-            message.value = "";
-        });
-
-        updateButton.addEventListener("click", () => {
-            socket.emit("update_state", {
-                lastAction: "button_clicked",
-                clientActionTime: Date.now()
-            });
-        });
-
-        sendPrivateButton.addEventListener("click", () => {
-            const target = recipient.value.trim();
-            const text = privateMessage.value.trim();
-            if (!target || !text) return;
-            socket.emit("private_message", { username: target, text: text });
-            privateMessage.value = "";
-        });
-
+        leaveButton.addEventListener("click", () => socket.emit("leave_room"));
         getPlayersButton.addEventListener("click", () => socket.emit("get_players"));
-        getStateButton.addEventListener("click", () => socket.emit("get_state"));
-        getTimeButton.addEventListener("click", () => socket.emit("server_time"));
 
+        function sendMessage() {
+            const text = message.value.trim();
+            if (!text) return;
+            socket.emit("send_message", { text });
+            message.value = "";
+        }
+
+        sendButton.addEventListener("click", sendMessage);
         message.addEventListener("keydown", (event) => {
-            if (event.key === "Enter") {
-                sendButton.click();
-            }
+            if (event.key === "Enter") sendMessage();
         });
     </script>
 </body>

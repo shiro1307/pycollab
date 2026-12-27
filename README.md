@@ -1,6 +1,6 @@
-# Realtime multiplayer server
+# Multiplayer room server
 
-Tiny FastAPI + Socket.IO realtime layer. State stays in memory. Server restart clears it.
+A small in-memory room server using FastAPI and Socket.IO. Players can join or leave rooms, list room members, and send messages to everyone in their room. Restarting the server clears all rooms.
 
 ## Run
 
@@ -11,58 +11,17 @@ python app.py
 
 Open `http://localhost:8000`.
 
-## Server helpers
-
-```python
-create_room("room1")              # optional; joins also create rooms
-delete_room("room1")              # only deletes empty room
-
-get_room_players("room1")         # [{"username": "Alice", "connected": True}]
-get_room_state("room1")           # copy of shared state
-server_time()                      # Unix seconds
-
-await send_to_player(sid, "notification", {"text": "Hi"})
-await broadcast_room("room1", "message", {"text": "Hello"})
-```
-
-`players[sid]` has `username`, `room`, `connected`, `last_seen`. `rooms[room_id]` has `players` and `state`.
-
-All server event payload objects include server-authoritative `timestamp`.
-
-## Client API
+## Client events
 
 ```js
 const socket = io("http://localhost:8000");
 
 socket.emit("join_room", { username: "Alice", roomId: "room1" });
-socket.emit("broadcast", { event: "message", data: { text: "Hello" } });
-socket.emit("update_state", { score: 42, round: 3 });
 socket.emit("get_players");
-socket.emit("get_state");
-socket.emit("server_time");
-socket.emit("private_message", { username: "Bob", text: "Hey" });
+socket.emit("send_message", { text: "Hello" });
 socket.emit("leave_room");
 ```
 
-Events received:
+The server sends `room_joined`, `room_left`, `player_joined`, `player_left`, `room_players`, and `message` events. Errors are sent as `{ message }` on the `error` event.
 
-- `room_joined`, `room_left`, `player_joined`, `player_left`
-- `player_connected`, `player_disconnected`
-- `room_players`: `{ roomId, players, timestamp }`
-- `state_snapshot`: `{ roomId, players, state, timestamp }`; sent after join and `get_state`
-- `state_updated`: full current room state
-- `private_message`: `{ username, text, timestamp }`; recipient only, resolved by username inside sender room
-- `server_time`: `{ time, timestamp }`
-- `error`: `{ code, message, timestamp }`
-
-Snapshots are source of truth for late joins and reconnects. Broadcast events are incremental updates.
-
-## Errors
-
-Server sends structured errors for missing username/room ID, actions outside room, bad broadcast/state input, and missing private-message recipient. Never send or trust Socket.IO `sid` from client.
-
-## Flow
-
-```text
-connect -> join_room -> state_snapshot -> realtime events -> leave_room -> disconnect
-```
+Rooms are created when the first player joins and deleted when the last player leaves. The server assigns each connection its room membership; clients should not send or trust Socket.IO session IDs.
